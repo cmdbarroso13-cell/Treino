@@ -250,7 +250,7 @@ function startWorkout(w) {
         ex: w.ex.map(e => {
           const c = Object.assign(JSON.parse(JSON.stringify(e)), { t: targets(e), res: [], comment: "", skipped: false, rounds: 0, fromLast: false });
           const last = e.type === "sets" ? lastTime(e.name) : null;   // começa com o que fizeste da última vez
-          if (last && last.type === "sets" && last.res.length) { c.t = last.res.slice(); c.fromLast = true; if (last.load) c.load = last.load; }
+          if (last && last.type === "sets" && last.res.length && last.plan === String(e.reps)) { c.t = last.res.slice(); c.fromLast = true; if (last.load) c.load = last.load; }   // só se as reps planeadas não mudaram
           return c;
         }) };
   if (!+w.warmSecs) startEx(0); saveL(); menu = false; render();
@@ -389,7 +389,7 @@ function finish() {
   const text = buildText(L);
   L.sid = uid();
   S.sessions.push({ id: L.sid, start: L.start, end: L.end, name: L.name, text,
-    ex: L.ex.map(e => ({ name: e.name, type: e.type, res: e.res, rounds: e.rounds, emomReps: e.emomReps, load: e.load, comment: e.comment, skipped: e.skipped })) });
+    ex: L.ex.map(e => ({ name: e.name, type: e.type, plan: String(e.reps ?? ""), res: e.res, rounds: e.rounds, emomReps: e.emomReps, load: e.load, comment: e.comment, skipped: e.skipped })) });
   save(); L.text = text; saveL();
 }
 
