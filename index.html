@@ -226,7 +226,7 @@ function releaseAwake() { try { WL && WL.release(); } catch (e) {} WL = null; }
 
 /* ---------- treino ao vivo ---------- */
 function targets(ex) {
-  if (ex.type === "sets") return String(ex.reps).split(/[^0-9]+/).filter(Boolean).map(Number);
+  if (ex.type === "sets" || ex.type === "emoms") return String(ex.reps).split(/[^0-9]+/).filter(Boolean).map(Number);
   if (ex.type === "hold") return Array(Math.max(1, +ex.sets || 1)).fill(+ex.secs || 0);
   return [];
 }
@@ -238,8 +238,11 @@ function lastTime(name) {
   }
   return null;
 }
+const isEmom = e => e.type === "emom" || e.type === "emoms";
+function emTarget(e, i) { return e.type === "emoms" ? ((e.t || targets(e))[i] ?? 0) : +e.emomReps; }
+function emLen(e) { return e.type === "emoms" ? (e.t || targets(e)).length : +e.emomMax || 0; }
 function resStr(e) {
-  if (e.type === "emom") { const a = Array(e.rounds || 0).fill(e.emomReps); if (e.partial) a.push(e.partial); return (a.join("-") || "0") + " (EMOM)"; }
+  if (isEmom(e)) { const a = []; for (let i = 0; i < (e.rounds || 0); i++) a.push(emTarget(e, i)); if (e.partial) a.push(e.partial); return (a.join("-") || "0") + " (EMOM)"; }
   if (e.type === "hold") return e.res.map(s => s + "s").join("-");
   return e.res.join("-");
 }
@@ -269,7 +272,7 @@ function startEx(i) {
 function toStretch() { L.phase = "stretch"; L.endAt = L.stretchSecs ? now() + L.stretchSecs * 1000 : 0; }
 function afterSet() {
   const e = cur(); L.s = e.res.length;
-  if (e.type !== "emom" && L.s < e.t.length) { L.phase = "rest"; L.endAt = now() + (+e.rest || 0) * 1000; if (!+e.rest) toSetPhase(); return; }
+  if (!isEmom(e) && L.s < e.t.length) { L.phase = "rest"; L.endAt = now() + (+e.rest || 0) * 1000; if (!+e.rest) toSetPhase(); return; }
   betweenOrEnd();
 }
 function betweenOrEnd() {
@@ -305,7 +308,7 @@ function process() {
       if (m > L.emomMin) {
         const e = cur();
         L.emomMin = m; e.rounds = m;                                 // cada minuto completo conta como ronda feita
-        if (+e.emomMax && m >= +e.emomMax) { e.rounds = +e.emomMax; e.partial = 0; betweenOrEnd(); }
+        if (emLen(e) && m >= emLen(e)) { e.rounds = emLen(e); e.partial = 0; betweenOrEnd(); }
         changed = true; continue;
       }
     }
@@ -387,7 +390,7 @@ function finish() {
   const text = buildText(L);
   L.sid = uid();
   S.sessions.push({ id: L.sid, start: L.start, end: L.end, name: L.name, text,
-    ex: L.ex.map(e => ({ name: e.name, type: e.type, plan: String(e.reps ?? ""), res: e.res, rounds: e.rounds, partial: e.partial || 0, emomReps: e.emomReps, load: e.load, comment: e.comment, skipped: e.skipped })) });
+    ex: L.ex.map(e => ({ name: e.name, type: e.type, plan: String(e.reps ?? ""), res: e.res, rounds: e.rounds, partial: e.partial || 0, t: e.t, emomReps: e.emomReps, load: e.load, comment: e.comment, skipped: e.skipped })) });
   save(); L.text = text; saveL();
 }
 
@@ -431,11 +434,11 @@ function liveView() {
     B = `<button class="btn big" data-act="holdStop">Parar</button>`;
   } else if (p === "emomReady") {
     T = `<div class="phase">EMOM</div><div class="exname">${esc(e.name)}</div>`;
-    M = `<div class="clock">${e.emomReps}</div><div class="hint">reps no início de cada minuto${+e.emomMax ? ` · máx ${e.emomMax} rondas` : " · até falhar"}</div>`;
+    M = `<div class="clock">${emTarget(e, 0)}</div><div class="hint">${e.type === "emoms" ? "reps no 1.º minuto · " + emLen(e) + " minutos" : "reps no início de cada minuto" + (+e.emomMax ? ` · máx ${e.emomMax} rondas` : " · até falhar")}</div>`;
     B = `<button class="btn big" data-act="emomGo">Começar EMOM</button>${lastLine(e.name)}`; X = exExtras(e);
   } else if (p === "emom") {
     T = `<div class="phase">EMOM · ronda ${L.emomMin + 1}</div><div class="exname">${esc(e.name)}</div>`;
-    M = clk(L.emomStart + (L.emomMin + 1) * 60000) + `<div class="hint">${e.emomReps} reps · ${L.emomMin} ${L.emomMin === 1 ? "ronda feita" : "rondas feitas"}</div>`;
+    M = clk(L.emomStart + (L.emomMin + 1) * 60000) + `<div class="hint">${emTarget(e, L.emomMin)} reps · ${L.emomMin} ${L.emomMin === 1 ? "ronda feita" : "rondas feitas"}${e.type === "emoms" && emTarget(e, L.emomMin + 1) ? " · a seguir " + emTarget(e, L.emomMin + 1) : ""}</div>`;
     B = `<button class="btn big danger" data-act="emomStop">Acabar</button>`;
   } else if (p === "emomEnd") {
     T = `<div class="phase">Ronda ${L.emomMin + 1}</div><div class="exname">${esc(e.name)}</div>`;
@@ -455,7 +458,7 @@ function exExtras(e, betweenView) {
   let h = `<div class="more">`;
   h += `<div class="grid2"><div><label for="lv-load">Carga</label><input id="lv-load" data-lv="load" value="${esc(e.load)}"></div><div><label for="lv-com">Comentário</label><input id="lv-com" data-lv="comment" value="${esc(e.comment)}"></div></div>`;
   h += `<details ${menu ? "open" : ""} id="menu"><summary>⋯ Mais opções</summary><div class="btns">`;
-  if (!betweenView && e.type !== "emom") h += `<button class="btn ghost" data-act="addSet">+ série</button><button class="btn ghost" data-act="remSet">− série</button>`;
+  if (!betweenView && !isEmom(e)) h += `<button class="btn ghost" data-act="addSet">+ série</button><button class="btn ghost" data-act="remSet">− série</button>`;
   if (!betweenView && e.res.length) h += `<button class="btn ghost" data-act="undoSet">Desfazer última série</button>`;
   if (!betweenView) h += `<button class="btn ghost" data-act="skipEx">Saltar exercício</button>`;
   h += `<button class="btn ghost" data-act="showAdd">+ exercício a seguir</button></div>`;
@@ -464,6 +467,7 @@ function exExtras(e, betweenView) {
 }
 function descr(e) {
   if (e.type === "hold") return `${targets(e).length > 1 ? targets(e).length + " séries · " : ""}tempo${+e.secs ? " (alvo " + e.secs + "s)" : ""}`;
+  if (e.type === "emoms") return `EMOM ${targets(e).join("-") || "sem reps"}`;
   if (e.type === "emom") return `EMOM ${e.emomReps} reps${+e.emomMax ? " · máx " + e.emomMax : " · até falhar"}`;
   return `${targets(e).join("-") || "sem reps"}${e.load ? " · " + e.load : ""} · descanso ${mmss(+e.rest || 0)}`;
 }
@@ -499,19 +503,24 @@ function fixedCard(w, k) {
 }
 const PRESETS = [["Força", 210], ["Hipertrofia", 120], ["Stamina", 60]];
 function presetChips(act, cur, id = "") { return `<div class="chips" style="margin-top:6px">${PRESETS.map(([n, s]) => `<button type="button" class="chip ${+cur === s ? "on" : ""}" data-act="${act}" data-id="${id}" data-v="${s}" style="min-height:54px;line-height:1.2">${n}<br><small style="font-weight:500">${mmss(s)}</small></button>`).join("")}</div>`; }
+function genBlock(e) {
+  const g = (p, title, labs, vals, act) => `<div style="text-align:center;font-weight:600;font-size:17px;margin:16px 0 2px">${title}</div><div class="grid3">${labs.map((l, i) => `<div><label for="${p}${"abc"[i]}-${e.id}">${l}</label><input id="${p}${"abc"[i]}-${e.id}" inputmode="numeric" value="${vals[i]}" style="text-align:center"></div>`).join("")}</div><button class="btn ghost" style="width:100%;margin-top:8px" data-act="${act}" data-id="${e.id}">Gerar ${title.toLowerCase()}</button>`;
+  return g("l", "Escada", ["Começa em", "Acaba em", "Muda de"], [10, 1, 1], "ladder") + g("p", "Pirâmide", ["Começa em", "Topo", "Muda de"], [1, 7, 1], "pyramid");
+}
 function exCard(e) {
   const o = openEx === e.id;
   let h = `<div class="ex" data-id="${e.id}"><div class="exh"><button class="grip" aria-label="Arrastar">≡</button><div class="n" data-act="toggleEx" data-id="${e.id}"><b>${esc(e.name || "Novo exercício")}</b><span>${esc(descr(e))}</span></div>${xbtn("e" + e.id, "delE", e.id)}</div>`;
   if (!o) return h + `</div>`;
   const f = (k, lab, ph = "", im = "") => `<div><label for="f-${k}-${e.id}">${lab}</label><input id="f-${k}-${e.id}" data-e="${k}" data-id="${e.id}" value="${esc(e[k])}" placeholder="${ph}" ${im ? `inputmode="${im}"` : ""}></div>`;
-  h += `<div class="exb">${f("name", "Nome", "Novo exercício")}<label for="f-type-${e.id}">Tipo</label><select id="f-type-${e.id}" data-e="type" data-id="${e.id}"><option value="sets" ${e.type === "sets" ? "selected" : ""}>Séries</option><option value="hold" ${e.type === "hold" ? "selected" : ""}>Tempo</option><option value="emom" ${e.type === "emom" ? "selected" : ""}>EMOM</option></select><div class="muted" style="margin-top:4px">${{ sets: "Reps fixas, escada ou pirâmide", hold: "Segura e conta os segundos", emom: "Uma série a cada minuto" }[e.type]}</div>`;
+  h += `<div class="exb">${f("name", "Nome", "Novo exercício")}<label for="f-type-${e.id}">Tipo</label><select id="f-type-${e.id}" data-e="type" data-id="${e.id}"><option value="sets" ${e.type === "sets" ? "selected" : ""}>Séries</option><option value="hold" ${e.type === "hold" ? "selected" : ""}>Tempo</option><option value="emom" ${e.type === "emom" ? "selected" : ""}>EMOM</option><option value="emoms" ${e.type === "emoms" ? "selected" : ""}>EMOM escada</option></select><div class="muted" style="margin-top:4px">${{ sets: "Reps fixas, escada ou pirâmide", hold: "Segura e conta os segundos", emom: "Uma série a cada minuto", emoms: "Reps diferentes em cada minuto" }[e.type]}</div>`;
   if (e.type === "sets") {
     h += `<div class="grid2">${f("reps", "Reps por série", "5-5-4-4", "numeric")}${f("rest", "Descanso entre séries (s)", "90", "numeric")}</div>${presetChips("restPreset", e.rest, e.id)}`;
-    h += `<label>Gerar escada (de · até · passo)</label><div class="gen"><input id="la-${e.id}" inputmode="numeric" value="10"><input id="lb-${e.id}" inputmode="numeric" value="1"><input id="lc-${e.id}" inputmode="numeric" value="1"><button class="btn ghost" data-act="ladder" data-id="${e.id}">Escada</button></div>`;
-    h += `<label>Gerar pirâmide (início · pico · passo)</label><div class="gen"><input id="pa-${e.id}" inputmode="numeric" value="2"><input id="pb-${e.id}" inputmode="numeric" value="10"><input id="pc-${e.id}" inputmode="numeric" value="2"><button class="btn ghost" data-act="pyramid" data-id="${e.id}">Pirâmide</button></div>`;
+    h += genBlock(e);
     h += `<div class="grid2">${f("load", "Carga", "")}${f("note", "Nota fixa", "")}</div>`;
   } else if (e.type === "hold") {
     h += `<div class="grid3">${f("sets", "Séries", "1", "numeric")}${f("secs", "Alvo (s, opcional)", "0", "numeric")}${f("rest", "Descanso (s)", "60", "numeric")}</div>${presetChips("restPreset", e.rest, e.id)}${f("note", "Nota fixa", "")}`;
+  } else if (e.type === "emoms") {
+    h += `${f("reps", "Reps de cada minuto", "1-2-3-4-5", "numeric")}` + genBlock(e) + `<div class="grid2">${f("load", "Carga", "")}${f("note", "Nota fixa", "")}</div>`;
   } else {
     h += `<div class="grid2">${f("emomReps", "Reps por minuto", "5", "numeric")}${f("emomMax", "Máx. rondas (0 = até falhar)", "0", "numeric")}</div><div class="grid2">${f("load", "Carga", "")}${f("note", "Nota fixa", "")}</div>`;
   }
@@ -833,9 +842,9 @@ document.addEventListener("click", e => {
     case "holdGo": L.phase = "holdCount"; L.endAt = now() + S.cfg.countdown * 1000; live(); break;
     case "holdStop": cur().res.push(Math.round((now() - L.holdStart) / 1000)); afterSet(); live(); break;
     case "emomGo": L.phase = "emom"; L.emomStart = now(); L.emomMin = 0; cur().rounds = 0; cur().partial = 0; live(); break;
-    case "emomStop": { const e2 = cur(); L.emomMin = Math.floor((now() - L.emomStart) / 60000); e2.rounds = L.emomMin; L.cur = Math.max(0, e2.emomReps - 1); L.phase = "emomEnd"; live(); break; }
+    case "emomStop": { const e2 = cur(); L.emomMin = Math.floor((now() - L.emomStart) / 60000); e2.rounds = L.emomMin; L.cur = Math.max(0, emTarget(e2, L.emomMin) - 1); L.phase = "emomEnd"; live(); break; }
     case "eMinus": L.cur = Math.max(0, L.cur - 1); live(); break;
-    case "ePlus": L.cur = Math.min(cur().emomReps, L.cur + 1); live(); break;
+    case "ePlus": L.cur = Math.min(emTarget(cur(), L.emomMin), L.cur + 1); live(); break;
     case "emomFinish": cur().partial = L.cur; betweenOrEnd(); live(); break;
     case "addSet": { const e2 = cur(); e2.t.push(e2.t[e2.t.length - 1] ?? (e2.type === "hold" ? 0 : 10)); if (L.phase === "between") { L.phase = "rest"; } live(); break; }
     case "remSet": { const e2 = cur(); if (e2.t.length > Math.max(1, e2.res.length)) { e2.t.pop(); if (L.s >= e2.t.length) afterSet(); } live(); break; }
