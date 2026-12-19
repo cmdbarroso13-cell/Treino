@@ -569,12 +569,14 @@ function viewRuns() {
 }
 const SC = { corrida: "var(--s1)", caminhada: "var(--s2)", rucking: "var(--s3)" };
 function importHealth(text) {
-  let add = 0, upd = 0, skip = 0; const lines = [];
+  let add = 0, upd = 0, skip = 0; const lines = [], sum = {};
   for (const line of String(text).split(/[\n\r|]+/)) {
     const m = line.match(/(\d{4})-(\d{1,2})-(\d{1,2})\D+(\d+(?:[.,]\d+)?)/); if (!m) continue;
-    const d = m[1] + "-" + m[2].padStart(2, "0") + "-" + m[3].padStart(2, "0"), km = Math.round(parseFloat(m[4].replace(",", ".")) * 100) / 100;
-    if (!(km > 0) || d > ymd(new Date())) continue;
-    const day = S.runs.filter(r => r.d === d);
+    const d = m[1] + "-" + m[2].padStart(2, "0") + "-" + m[3].padStart(2, "0"), v = parseFloat(m[4].replace(",", "."));
+    if (v > 0 && d <= ymd(new Date())) sum[d] = (sum[d] || 0) + v;      // vários valores no mesmo dia somam-se
+  }
+  for (const d in sum) {
+    const km = Math.round(sum[d] * 100) / 100, day = S.runs.filter(r => r.d === d);
     if (day.some(r => !r.auto)) { skip++; continue; }          // dia com corrida, rucking ou caminhada registada à mão
     const ex = day.find(r => r.auto);
     if (ex) { if (ex.km !== km) { ex.km = km; upd++; lines.push(runText(ex)); } } else { const nr = { id: uid(), d, type: "caminhada", km, sec: 0, pack: 0, t: now(), auto: true }; S.runs.push(nr); add++; lines.push(runText(nr)); }
