@@ -505,7 +505,7 @@ const PRESETS = [["Força", 210], ["Hipertrofia", 120], ["Stamina", 60]];
 function presetChips(act, cur, id = "") { return `<div class="chips" style="margin-top:6px">${PRESETS.map(([n, s]) => `<button type="button" class="chip ${+cur === s ? "on" : ""}" data-act="${act}" data-id="${id}" data-v="${s}" style="min-height:54px;line-height:1.2">${n}<br><small style="font-weight:500">${mmss(s)}</small></button>`).join("")}</div>`; }
 function genBlock(e) {
   const g = (p, title, labs, vals, act) => `<div style="text-align:center;font-weight:600;font-size:17px;margin:16px 0 2px">${title}</div><div class="grid3">${labs.map((l, i) => `<div><label for="${p}${"abc"[i]}-${e.id}">${l}</label><input id="${p}${"abc"[i]}-${e.id}" inputmode="numeric" value="${vals[i]}" style="text-align:center"></div>`).join("")}</div><button class="btn ghost" style="width:100%;margin-top:8px" data-act="${act}" data-id="${e.id}">Gerar ${title.toLowerCase()}</button>`;
-  return g("l", "Escada", ["Começa em", "Acaba em", "Muda de"], [10, 1, 1], "ladder") + g("p", "Pirâmide", ["Começa em", "Topo", "Muda de"], [1, 7, 1], "pyramid");
+  return g("l", "Escada", ["Começa em", "Acaba em", "Muda de"], [10, 1, 1], "ladder") + g("p", "Pirâmide", ["Início", "Pico", "Passo"], [1, 7, 1], "pyramid");
 }
 function exCard(e) {
   const o = openEx === e.id;
