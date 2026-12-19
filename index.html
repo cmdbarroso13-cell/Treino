@@ -503,9 +503,13 @@ function fixedCard(w, k) {
 }
 const PRESETS = [["Força", 210], ["Hipertrofia", 120], ["Stamina", 60]];
 function presetChips(act, cur, id = "") { return `<div class="chips" style="margin-top:6px">${PRESETS.map(([n, s]) => `<button type="button" class="chip ${+cur === s ? "on" : ""}" data-act="${act}" data-id="${id}" data-v="${s}" style="min-height:54px;line-height:1.2">${n}<br><small style="font-weight:500">${mmss(s)}</small></button>`).join("")}</div>`; }
+function repsArea(e, lab) {
+  const rows = Math.max(1, Math.ceil(String(e.reps || "").length / 26));
+  return `<label for="f-reps-${e.id}">${lab}</label><textarea id="f-reps-${e.id}" data-e="reps" data-id="${e.id}" inputmode="numeric" rows="${rows}" style="min-height:44px;resize:none;font-size:16px;line-height:1.4">${esc(e.reps)}</textarea>`;
+}
 function genBlock(e) {
   const g = (p, title, labs, vals, act) => `<div style="text-align:center;font-weight:600;font-size:17px;margin:16px 0 2px">${title}</div><div class="grid3">${labs.map((l, i) => `<div><label for="${p}${"abc"[i]}-${e.id}">${l}</label><input id="${p}${"abc"[i]}-${e.id}" inputmode="numeric" value="${vals[i]}" style="text-align:center"></div>`).join("")}</div><button class="btn ghost" style="width:100%;margin-top:8px" data-act="${act}" data-id="${e.id}">Gerar ${title.toLowerCase()}</button>`;
-  return g("l", "Escada", ["Começa em", "Acaba em", "Muda de"], [10, 1, 1], "ladder") + g("p", "Pirâmide", ["Início", "Pico", "Passo"], [1, 7, 1], "pyramid");
+  return g("l", "Escada", ["Começa em", "Acaba em", "Muda de"], [10, 1, 1], "ladder") + g("p", "Pirâmide", ["Início", "Pico", "Aumento por série"], [1, 7, 1], "pyramid");
 }
 function exCard(e) {
   const o = openEx === e.id;
@@ -514,13 +518,13 @@ function exCard(e) {
   const f = (k, lab, ph = "", im = "") => `<div><label for="f-${k}-${e.id}">${lab}</label><input id="f-${k}-${e.id}" data-e="${k}" data-id="${e.id}" value="${esc(e[k])}" placeholder="${ph}" ${im ? `inputmode="${im}"` : ""}></div>`;
   h += `<div class="exb">${f("name", "Nome", "Novo exercício")}<label for="f-type-${e.id}">Tipo</label><select id="f-type-${e.id}" data-e="type" data-id="${e.id}"><option value="sets" ${e.type === "sets" ? "selected" : ""}>Séries</option><option value="hold" ${e.type === "hold" ? "selected" : ""}>Tempo</option><option value="emom" ${e.type === "emom" ? "selected" : ""}>EMOM</option><option value="emoms" ${e.type === "emoms" ? "selected" : ""}>EMOM escada</option></select><div class="muted" style="margin-top:4px">${{ sets: "Reps fixas, escada ou pirâmide", hold: "Segura e conta os segundos", emom: "Uma série a cada minuto", emoms: "Reps diferentes em cada minuto" }[e.type]}</div>`;
   if (e.type === "sets") {
-    h += `<div class="grid2">${f("reps", "Reps por série", "5-5-4-4", "numeric")}${f("rest", "Descanso entre séries (s)", "90", "numeric")}</div>${presetChips("restPreset", e.rest, e.id)}`;
+    h += repsArea(e, "Reps por série") + `${f("rest", "Descanso entre séries (s)", "90", "numeric")}${presetChips("restPreset", e.rest, e.id)}`;
     h += genBlock(e);
     h += `<div class="grid2">${f("load", "Carga", "")}${f("note", "Nota fixa", "")}</div>`;
   } else if (e.type === "hold") {
     h += `<div class="grid3">${f("sets", "Séries", "1", "numeric")}${f("secs", "Alvo (s, opcional)", "0", "numeric")}${f("rest", "Descanso (s)", "60", "numeric")}</div>${presetChips("restPreset", e.rest, e.id)}${f("note", "Nota fixa", "")}`;
   } else if (e.type === "emoms") {
-    h += `${f("reps", "Reps de cada minuto", "1-2-3-4-5", "numeric")}` + genBlock(e) + `<div class="grid2">${f("load", "Carga", "")}${f("note", "Nota fixa", "")}</div>`;
+    h += repsArea(e, "Reps de cada minuto") + genBlock(e) + `<div class="grid2">${f("load", "Carga", "")}${f("note", "Nota fixa", "")}</div>`;
   } else {
     h += `<div class="grid2">${f("emomReps", "Reps por minuto", "5", "numeric")}${f("emomMax", "Máx. rondas (0 = até falhar)", "0", "numeric")}</div><div class="grid2">${f("load", "Carga", "")}${f("note", "Nota fixa", "")}</div>`;
   }
@@ -892,6 +896,7 @@ document.addEventListener("input", e => {
   else if (t.dataset.e) {
     const x = exById(t.dataset.id); if (!x) return;
     const k = t.dataset.e, num = ["rest", "sets", "secs", "emomReps", "emomMax"].includes(k);
+    if (t.tagName === "TEXTAREA") { if (/\n/.test(t.value)) t.value = t.value.replace(/\n/g, ""); t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; }
     x[k] = num ? Math.max(0, parseInt(t.value) || 0) : t.value; save();
     if (k === "type") { render(); return; }
     const sp = t.closest(".ex")?.querySelector(".exh .n");
