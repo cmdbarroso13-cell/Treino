@@ -239,7 +239,7 @@ function lastTime(name) {
   return null;
 }
 function resStr(e) {
-  if (e.type === "emom") return `EMOM ${e.emomReps} reps × ${e.rounds}`;
+  if (e.type === "emom") { const a = Array(e.rounds || 0).fill(e.emomReps); if (e.partial) a.push(e.partial); return (a.join("-") || "0") + " (EMOM)"; }
   if (e.type === "hold") return e.res.map(s => s + "s").join("-");
   return e.res.join("-");
 }
@@ -304,10 +304,8 @@ function process() {
       const m = Math.floor((t - L.emomStart) / 60000);
       if (m > L.emomMin) {
         const e = cur();
-        if (L.emomDone) {
-          L.emomMin++; L.emomDone = false;
-          if (+e.emomMax && e.rounds >= +e.emomMax) { L.phase = "emomEnd"; }
-        } else L.phase = "emomFail";
+        L.emomMin = m; e.rounds = m;                                 // cada minuto completo conta como ronda feita
+        if (+e.emomMax && m >= +e.emomMax) { e.rounds = +e.emomMax; e.partial = 0; betweenOrEnd(); }
         changed = true; continue;
       }
     }
@@ -389,7 +387,7 @@ function finish() {
   const text = buildText(L);
   L.sid = uid();
   S.sessions.push({ id: L.sid, start: L.start, end: L.end, name: L.name, text,
-    ex: L.ex.map(e => ({ name: e.name, type: e.type, plan: String(e.reps ?? ""), res: e.res, rounds: e.rounds, emomReps: e.emomReps, load: e.load, comment: e.comment, skipped: e.skipped })) });
+    ex: L.ex.map(e => ({ name: e.name, type: e.type, plan: String(e.reps ?? ""), res: e.res, rounds: e.rounds, partial: e.partial || 0, emomReps: e.emomReps, load: e.load, comment: e.comment, skipped: e.skipped })) });
   save(); L.text = text; saveL();
 }
 
@@ -437,12 +435,12 @@ function liveView() {
     B = `<button class="btn big" data-act="emomGo">Começar EMOM</button>${lastLine(e.name)}`; X = exExtras(e);
   } else if (p === "emom") {
     T = `<div class="phase">EMOM · ronda ${L.emomMin + 1}</div><div class="exname">${esc(e.name)}</div>`;
-    M = clk(L.emomStart + (L.emomMin + 1) * 60000) + `<div class="hint">${L.emomDone ? "Ronda feita ✓" : e.emomReps + " reps"} · ${e.rounds} rondas feitas</div>`;
-    B = L.emomDone ? `<button class="btn big ghost" data-act="emomStop">Parar EMOM</button>` : `<button class="btn big" data-act="emomRound">Feito ✓</button><div class="btns" style="margin-top:8px"><button class="btn ghost" data-act="emomStop">Parar EMOM</button></div>`;
-  } else if (p === "emomFail" || p === "emomEnd") {
-    T = `<div class="phase">EMOM terminado</div><div class="exname">${esc(e.name)}</div>`;
-    M = `<div class="clock">${e.rounds}</div><div class="hint">rondas${p === "emomFail" ? ` · a ronda ${L.emomMin + 1} não foi marcada a tempo` : ""}</div>`;
-    B = `<button class="btn big" data-act="emomFinish">Continuar</button>${p === "emomFail" ? `<div class="btns" style="margin-top:8px"><button class="btn ghost" data-act="emomForgot">Esqueci-me de marcar: contar e continuar</button></div>` : ""}`;
+    M = clk(L.emomStart + (L.emomMin + 1) * 60000) + `<div class="hint">${e.emomReps} reps · ${L.emomMin} ${L.emomMin === 1 ? "ronda feita" : "rondas feitas"}</div>`;
+    B = `<button class="btn big danger" data-act="emomStop">Acabar</button>`;
+  } else if (p === "emomEnd") {
+    T = `<div class="phase">Ronda ${L.emomMin + 1}</div><div class="exname">${esc(e.name)}</div>`;
+    M = `<div class="step"><button data-act="eMinus" aria-label="Menos">−</button><b>${L.cur}</b><button data-act="ePlus" aria-label="Mais">+</button></div><div class="hint">reps feitas nesta ronda · ${L.emomMin} completas</div>`;
+    B = `<button class="btn big" data-act="emomFinish">Guardar</button>`;
   } else if (p === "stretch") {
     T = `<div class="exname">Alongamento</div>`;
     M = (L.endAt ? clk(L.endAt) : "") + (L.stretch ? `<div class="hint">${esc(L.stretch)}</div>` : "");
@@ -834,10 +832,11 @@ document.addEventListener("click", e => {
     case "skipTimer": L.endAt = now(); process(); live(); break;
     case "holdGo": L.phase = "holdCount"; L.endAt = now() + S.cfg.countdown * 1000; live(); break;
     case "holdStop": cur().res.push(Math.round((now() - L.holdStart) / 1000)); afterSet(); live(); break;
-    case "emomGo": L.phase = "emom"; L.emomStart = now(); L.emomMin = 0; L.emomDone = false; live(); break;
-    case "emomRound": cur().rounds++; L.emomDone = true; if (+cur().emomMax && cur().rounds >= +cur().emomMax) L.phase = "emomEnd"; live(); break;
-    case "emomStop": case "emomFinish": betweenOrEnd(); live(); break;
-    case "emomForgot": cur().rounds++; L.emomMin = Math.floor((now() - L.emomStart) / 60000); L.emomDone = false; L.phase = "emom"; live(); break;
+    case "emomGo": L.phase = "emom"; L.emomStart = now(); L.emomMin = 0; cur().rounds = 0; cur().partial = 0; live(); break;
+    case "emomStop": { const e2 = cur(); L.emomMin = Math.floor((now() - L.emomStart) / 60000); e2.rounds = L.emomMin; L.cur = Math.max(0, e2.emomReps - 1); L.phase = "emomEnd"; live(); break; }
+    case "eMinus": L.cur = Math.max(0, L.cur - 1); live(); break;
+    case "ePlus": L.cur = Math.min(cur().emomReps, L.cur + 1); live(); break;
+    case "emomFinish": cur().partial = L.cur; betweenOrEnd(); live(); break;
     case "addSet": { const e2 = cur(); e2.t.push(e2.t[e2.t.length - 1] ?? (e2.type === "hold" ? 0 : 10)); if (L.phase === "between") { L.phase = "rest"; } live(); break; }
     case "remSet": { const e2 = cur(); if (e2.t.length > Math.max(1, e2.res.length)) { e2.t.pop(); if (L.s >= e2.t.length) afterSet(); } live(); break; }
     case "undoSet": { const e2 = cur(); if (e2.res.length) { e2.res.pop(); L.s = e2.res.length; toSetPhase(); if (e2.type === "sets") L.cur = e2.t[L.s]; } live(); break; }
