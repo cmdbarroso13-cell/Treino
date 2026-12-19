@@ -399,7 +399,7 @@ function liveView() {
   const doneEx = L.ex.filter((x, j) => !x.skipped && j < L.i).length;
   const pct = p === "stretch" || p === "summary" ? 100 : Math.round(doneEx / Math.max(1, total) * 100);
   const head = `<div class="top"><span class="muted">${esc(L.name)} · <span id="elapsed">${mmss((now() - L.start) / 1000)}</span></span>${p !== "summary" ? xbtn("end", "endWorkout", "", "Terminar") : ""}</div><div class="prog"><i style="width:${pct}%"></i></div>`;
-  if (p === "summary") return head + `<div class="phase">Treino concluído 💪</div><div class="exname">${esc(L.name)}</div><div style="margin-bottom:12px"></div><textarea id="sumText">${esc(L.text)}</textarea><div class="btns" style="margin-top:10px"><button class="btn" data-act="copySum">Copiar texto</button>${S.cfg.sc ? `<button class="btn ghost" data-act="notesSum">Guardar nas Notas</button>` : ""}<button class="btn ghost" data-act="closeLive">Fechar</button></div>${msg ? `<div class="muted" style="margin-top:10px">${esc(msg)}</div>` : ""}`;
+  if (p === "summary") return head + `<div class="phase">Treino concluído 💪</div><div class="exname">${esc(L.name)}</div><div style="margin-bottom:12px"></div><textarea id="sumText">${esc(L.text)}</textarea>${S.cfg.sc ? `<button class="btn big" style="margin-top:10px" data-act="notesSum">Guardar e fechar</button>` : ""}<div class="btns" style="margin-top:10px"><button class="btn ${S.cfg.sc ? "ghost" : ""}" data-act="copySum">Copiar texto</button><button class="btn ghost" data-act="closeLive">${S.cfg.sc ? "Fechar sem guardar" : "Fechar"}</button></div>${msg ? `<div class="muted" style="margin-top:10px">${esc(msg)}</div>` : ""}`;
   const nx = i => { const j = nextIdx(i); return j < 0 ? `<div class="next"><span class="muted">A seguir</span><b>Alongamento e fim 🎉</b></div>` : `<div class="next"><span class="muted">A seguir</span><b>${esc(L.ex[j].name)}</b><span class="muted">${esc(descr(L.ex[j]))}</span></div>`; };
   const timerBtns = `<div class="btns"><button class="btn ghost" data-act="add15">+15 s</button><button class="btn ghost" data-act="sub15">−15 s</button><button class="btn" data-act="skipTimer">Saltar</button></div>`;
   const clk = (end, cls = "") => `<div class="clock ${cls}" id="clock">${mmss((end - now()) / 1000)}</div>`;
@@ -851,11 +851,11 @@ document.addEventListener("click", e => {
       ["af-n", "af-r", "af-s"].forEach(i => { const el = $("#" + i); if (el) el.value = ""; });
       live(); break;
     }
-    case "endWorkout": arm(b.dataset.key, () => { L.stretched = false; finish(); toNotes(S.cfg.scNote, L.text); }); break;
-    case "stretchDone": L.stretched = true; finish(); render(); toNotes(S.cfg.scNote, L.text); break;
+    case "endWorkout": arm(b.dataset.key, () => { L.stretched = false; finish(); }); break;
+    case "stretchDone": L.stretched = true; finish(); render(); break;
     case "stretchSkip": L.stretched = false; finish(); render(); break;
     case "copySum": { const t = $("#sumText").value; const s = S.sessions.find(x => x.id === L.sid); if (s) { s.text = t; save(); } L.text = t; saveL(); copy(t, "Copiado ✓ Cola nas notas."); break; }
-    case "notesSum": { const t = $("#sumText").value; const s = S.sessions.find(x => x.id === L.sid); if (s) { s.text = t; save(); } L.text = t; saveL(); toNotes(S.cfg.scNote, t); break; }
+    case "notesSum": { const t = $("#sumText").value; const s = S.sessions.find(x => x.id === L.sid); if (s) { s.text = t; save(); } L = null; saveL(); msg = ""; tab = "hist"; render(); scrollTo(0, 0); toNotes(S.cfg.scNote, t); break; }
     case "backupNow": if (S.cfg.sc) sendBackup(); else { msg = "Liga primeiro o Guardar nas Notas."; render(); } break;
     case "healthRun": S.cfg.healthPending = now(); save(); render(); try { location.href = "shortcuts://run-shortcut?name=" + encodeURIComponent(S.cfg.scHealth); } catch (er) {} break;
     case "healthPaste": (async () => {
