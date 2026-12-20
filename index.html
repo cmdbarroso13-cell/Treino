@@ -209,7 +209,7 @@ function initAudio() {
 let KA = null;
 function keepAudio() {
   try {
-    if (!AC || KA) return;
+    if (!AC || KA || !L || L.phase === "summary") return;
     const b = AC.createBuffer(1, AC.sampleRate, AC.sampleRate), d = b.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = (i % 2 ? 1 : -1) * 1e-4;
     KA = AC.createBufferSource(); KA.buffer = b; KA.loop = true; KA.connect(AC.destination); KA.start();
@@ -238,7 +238,7 @@ async function keepAwake() {
   try { if ("wakeLock" in navigator && !WL) { WL = await navigator.wakeLock.request("screen"); wlFail = false; WL.addEventListener("release", () => { WL = null; }); } else if (!("wakeLock" in navigator)) wlFail = true; }
   catch (e) { wlFail = true; }
 }
-function releaseAwake() { try { WL && WL.release(); } catch (e) {} WL = null; }
+function releaseAwake() { try { WL && WL.release(); } catch (e) {} WL = null; try { KA && KA.stop(); } catch (e) {} KA = null; }
 
 /* ---------- treino ao vivo ---------- */
 function targets(ex) {
@@ -255,7 +255,7 @@ function lastTime(name) {
   return null;
 }
 const isEmom = e => e.type === "emom" || e.type === "emoms";
-function emTarget(e, i) { return e.type === "emoms" ? ((e.t || targets(e))[i] ?? 0) : +e.emomReps; }
+function emTarget(e, i) { return e.type === "emoms" ? ((e.t || targets(e))[i] ?? 0) : (+e.emomReps || 10); }
 function emLen(e) { return e.type === "emoms" ? (e.t || targets(e)).length : +e.emomMax || 0; }
 function resStr(e) {
   if (e.type === "amrap") { const s = e.res.reduce((a, b) => a + b, 0); return `${e.res.join("-") || "0"} = ${s} (AMRAP ${+e.amrapMin || 10} min)`; }
@@ -338,6 +338,7 @@ function process() {
 }
 function tick() {
   if (!L) return;
+  if (!KA && AC && AC.state === "running") keepAudio();
   if (process()) { render(); return; }
   const end = timedEnd(), t = now();
   if (end) {
@@ -497,14 +498,14 @@ function exExtras(e, betweenView) {
   if (!betweenView && e.res.length) h += `<button class="btn ghost" data-act="undoSet">Desfazer última série</button>`;
   if (!betweenView) h += `<button class="btn ghost" data-act="skipEx">Saltar exercício</button>`;
   h += `<button class="btn ghost" data-act="showAdd">+ exercício a seguir</button></div>`;
-  if (addForm) h += `<div class="card" style="margin-top:10px"><label for="af-n">Nome</label><input id="af-n"><div class="grid2"><div><label for="af-r">Reps (ex: 10-10-8)</label><input id="af-r" inputmode="numeric" value="10-10-10"></div><div><label for="af-s">Descanso (s)</label><input id="af-s" inputmode="numeric" value="60"></div></div>${presetChips("afPreset", "")}<div class="btns" style="margin-top:10px"><button class="btn" data-act="addEx">Adicionar</button></div></div>`;
+  if (addForm) h += `<div class="card" style="margin-top:10px"><label for="af-n">Nome</label><input id="af-n"><div class="grid2"><div><label for="af-r">Reps</label><input id="af-r" inputmode="numeric" placeholder="10-10-10"></div><div><label for="af-s">Descanso (s)</label><input id="af-s" inputmode="numeric" placeholder="60"></div></div>${presetChips("afPreset", "")}<div class="btns" style="margin-top:10px"><button class="btn" data-act="addEx">Adicionar</button></div></div>`;
   return h + `</details></div>`;
 }
 function descr(e) {
   if (e.type === "hold") return `${targets(e).length > 1 ? targets(e).length + " séries · " : ""}tempo${+e.secs ? " (alvo " + e.secs + "s)" : ""}`;
   if (e.type === "amrap") return `AMRAP ${+e.amrapMin || 10} min`;
   if (e.type === "emoms") return `EMOM ${targets(e).join("-") || "sem reps"}`;
-  if (e.type === "emom") return `EMOM${+e.emomReps ? " " + e.emomReps + " reps" : ""}${+e.emomMax ? " · máx " + e.emomMax : " · até falhar"}`;
+  if (e.type === "emom") return `EMOM ${+e.emomReps || 10} reps${+e.emomMax ? " · máx " + e.emomMax : " · até falhar"}`;
   return `${targets(e).join("-") || "sem reps"}${e.load ? " · " + e.load : ""} · descanso ${mmss(+e.rest || 0)}`;
 }
 
