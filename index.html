@@ -544,11 +544,22 @@ function noteArea(e) { return `<label for="f-note-${e.id}">Nota</label><textarea
 function loadNote(e) { return `<div style="margin-top:22px"><label for="f-load-${e.id}">Carga</label><input id="f-load-${e.id}" data-e="load" data-id="${e.id}" value="${esc(e.load)}"></div>${noteArea(e)}`; }
 function repsArea(e, lab) {
   const rows = Math.max(1, Math.ceil(String(e.reps || "").length / 26));
-  return `<label for="f-reps-${e.id}">${lab}</label><textarea id="f-reps-${e.id}" data-e="reps" data-id="${e.id}" inputmode="numeric" rows="${rows}" placeholder="10-10-10" style="min-height:44px;resize:none;font-size:16px;line-height:1.4">${esc(e.reps)}</textarea>`;
+  return `<label for="f-reps-${e.id}">${lab}</label><textarea id="f-reps-${e.id}" data-e="reps" data-id="${e.id}" inputmode="text" autocomplete="off" autocorrect="off" rows="${rows}" placeholder="10-10-10" style="min-height:44px;resize:none;font-size:16px;line-height:1.4">${esc(e.reps)}</textarea>`;
+}
+const SUBS = { fixas: ["Sets e reps", [["fa", "Séries", 4], ["fb", "Reps", 10]]], escada: ["Escada", [["la", "Começa em", 10], ["lb", "Acaba em", 1], ["lc", "Aumento/\u200bdiminuição", 1]]], piramide: ["Pirâmide", [["pa", "Início", 1], ["pb", "Pico", 7], ["pc", "Aumento/\u200bdiminuição", 1]]] };
+function subOf(e) { if (e.type === "emom") return "fixas"; if (e.type === "emoms") return e.sub === "piramide" ? "piramide" : "escada"; return SUBS[e.sub] ? e.sub : "fixas"; }
+function genReps(e) {                                       // reps geradas a partir dos campos do subtipo (vazio = número sombreado)
+  const s = subOf(e), g = e.gen || {}, v = (k, d) => (String(g[k] ?? "").trim() === "" ? d : Math.max(0, parseInt(g[k]) || 0));
+  let arr = [];
+  if (s === "fixas") { const n = Math.min(60, v("fa", 4)), r = v("fb", 10); arr = Array(n).fill(r); }
+  else if (s === "escada") { const A = v("la", 10), B = v("lb", 1), C = Math.max(1, v("lc", 1)), d = A >= B ? -C : C; for (let x = A; d < 0 ? x >= B : x <= B; x += d) { arr.push(x); if (arr.length > 60) break; } }
+  else { const A = v("pa", 1), B = v("pb", 7), C = Math.max(1, v("pc", 1)); for (let x = A; x <= B; x += C) { arr.push(x); if (arr.length > 30) break; } if (arr.length && arr[arr.length - 1] !== B && B > A) arr.push(B); arr = arr.concat(arr.slice(0, -1).reverse()); }
+  return arr.join("-");
 }
 function genBlock(e) {
-  const g = (p, title, labs, vals, act) => `<div style="text-align:center;font-weight:600;font-size:17px;margin:26px 0 2px">${title}</div><div class="grid3" style="align-items:end">${labs.map((l, i) => `<div><label for="${p}${"abc"[i]}-${e.id}" style="white-space:normal;line-height:1.25">${l}</label><input id="${p}${"abc"[i]}-${e.id}" data-g="${p}${"abc"[i]}" data-id="${e.id}" inputmode="numeric" value="${esc((e.gen || {})[p + "abc"[i]] ?? "")}" placeholder="${vals[i]}" style="text-align:center"></div>`).join("")}</div><button class="btn ghost" style="width:100%;margin-top:8px" data-act="${act}" data-id="${e.id}">Gerar ${title.toLowerCase()}</button>`;
-  return g("l", "Escada", ["Começa em", "Acaba em", "Aumento/\u200bdiminuição"], [10, 1, 1], "ladder") + g("p", "Pirâmide", ["Início", "Pico", "Aumento/\u200bdiminuição"], [1, 7, 1], "pyramid");
+  const s = subOf(e), fl = isEmom(e) && s === "fixas" ? [] : SUBS[s][1];
+  return `<label for="f-sub-${e.id}">Subtipo</label><select id="f-sub-${e.id}" data-e="sub" data-id="${e.id}">${Object.entries(SUBS).map(([k, [l]]) => `<option value="${k}" ${s === k ? "selected" : ""}>${isEmom(e) && k === "fixas" ? "Reps fixas" : l}</option>`).join("")}</select><div style="height:10px"></div>` + (fl.length ? 
+    `<div class="grid${fl.length}" style="align-items:end">${fl.map(([k, l, ph]) => `<div><label for="g-${k}-${e.id}" style="white-space:normal;line-height:1.25">${l}</label><input id="g-${k}-${e.id}" data-g="${k}" data-id="${e.id}" inputmode="numeric" value="${esc((e.gen || {})[k] ?? "")}" placeholder="${ph}" style="text-align:center"></div>`).join("")}</div><div style="height:10px"></div>` : "");
 }
 function exCard(e) {
   const o = openEx === e.id;
@@ -556,19 +567,17 @@ function exCard(e) {
   if (!o) return h + `</div>`;
   const fz = (k, lab, ph = "") => `<div><label for="f-${k}-${e.id}">${lab}</label><input id="f-${k}-${e.id}" data-e="${k}" data-id="${e.id}" value="${+e[k] ? e[k] : ""}" placeholder="${ph}" inputmode="numeric"></div>`;
   const f = (k, lab, ph = "", im = "") => `<div><label for="f-${k}-${e.id}">${lab}</label><input id="f-${k}-${e.id}" data-e="${k}" data-id="${e.id}" value="${esc(e[k])}" placeholder="${ph}" ${im ? `inputmode="${im}"` : ""}></div>`;
-  h += `<div class="exb">${f("name", "Nome", "Novo exercício")}<label for="f-type-${e.id}">Tipo</label><select id="f-type-${e.id}" data-e="type" data-id="${e.id}"><option value="sets" ${e.type === "sets" ? "selected" : ""}>Séries</option><option value="hold" ${e.type === "hold" ? "selected" : ""}>Tempo</option><option value="emom" ${e.type === "emom" ? "selected" : ""}>EMOM</option><option value="emoms" ${e.type === "emoms" ? "selected" : ""}>EMOM escada</option><option value="amrap" ${e.type === "amrap" ? "selected" : ""}>AMRAP</option></select><div class="muted" style="margin-top:4px">${{ sets: "Reps fixas, escada ou pirâmide", hold: "Segura e conta os segundos", emom: "Uma série a cada minuto", emoms: "Reps diferentes em cada minuto", amrap: "Máximo de reps num tempo" }[e.type]}</div><div style="height:10px"></div>`;
+  h += `<div class="exb">${f("name", "Nome", "Novo exercício")}<label for="f-type-${e.id}">Tipo</label><select id="f-type-${e.id}" data-e="type" data-id="${e.id}"><option value="sets" ${e.type === "sets" ? "selected" : ""}>Séries</option><option value="hold" ${e.type === "hold" ? "selected" : ""}>Tempo</option><option value="emom" ${isEmom(e) ? "selected" : ""}>EMOM</option><option value="amrap" ${e.type === "amrap" ? "selected" : ""}>AMRAP</option></select><div class="muted" style="margin-top:4px">${{ sets: "Séries de repetições", hold: "Segura e conta os segundos", emom: "Uma série a cada minuto", emoms: "Uma série a cada minuto", amrap: "Máximo de reps num tempo" }[e.type]}</div><div style="height:10px"></div>`;
   if (e.type === "sets") {
-    h += repsArea(e, "Reps por série") + `<div style="height:8px"></div>${f("rest", "Descanso entre séries (s)", "90", "numeric")}${presetChips("restPreset", e.rest, e.id)}`;
-    h += genBlock(e);
-    h += `${loadNote(e)}`;
+    h += genBlock(e) + repsArea(e, "Reps por série") + `<div style="height:8px"></div>${f("rest", "Descanso entre séries (s)", "90", "numeric")}${presetChips("restPreset", e.rest, e.id)}${loadNote(e)}`;
   } else if (e.type === "hold") {
     h += `${f("sets", "Séries", "1", "numeric")}<div style="height:8px"></div>${fz("secs", "Alvo (s)", "30")}<div style="height:8px"></div>${f("rest", "Descanso (s)", "60", "numeric")}${presetChips("restPreset", e.rest, e.id)}${loadNote(e)}`;
   } else if (e.type === "amrap") {
     h += `${f("amrapMin", "Tempo (min)", "10", "numeric")}${loadNote(e)}`;
   } else if (e.type === "emoms") {
-    h += repsArea(e, "Reps de cada minuto") + genBlock(e) + `${loadNote(e)}`;
+    h += genBlock(e) + repsArea(e, "Reps de cada minuto") + `${loadNote(e)}`;
   } else {
-    h += `${f("emomReps", "Reps por minuto", "10", "numeric")}<div style="height:8px"></div>${fz("emomMax", "Máx. rondas")}${loadNote(e)}`;
+    h += genBlock(e) + `${f("emomReps", "Reps por minuto", "10", "numeric")}<div style="height:8px"></div>${fz("emomMax", "Máx. rondas")}${loadNote(e)}`;
   }
   return h + `</div></div>`;
 }
@@ -842,15 +851,6 @@ document.addEventListener("click", e => {
     case "restPreset": { const x = exById(id); if (x) { x.rest = +b.dataset.v; save(); render(); } break; }
     case "afPreset": { const el = $("#af-s"); if (el) el.value = b.dataset.v; b.parentNode.querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c === b)); break; }
     case "toggleEx": openEx = openEx === id ? null : id; render(); break;
-    case "ladder": case "pyramid": {
-      const x = exById(id); if (!x) break;
-      const p = a === "ladder" ? "l" : "p", gv = k => { const el = $(`#${p}${k}-${id}`); return el.value.trim() === "" ? +el.placeholder : +el.value || 0; }, A = gv("a"), B = gv("b"), C = Math.max(1, Math.abs(gv("c") || 1));
-      let arr = [];
-      if (a === "ladder") { const d = A >= B ? -C : C; for (let v = A; d < 0 ? v >= B : v <= B; v += d) { arr.push(v); if (arr.length > 60) break; } }
-      else { for (let v = A; v <= B; v += C) { arr.push(v); if (arr.length > 30) break; } if (arr[arr.length - 1] !== B && B > A) arr.push(B); const down = arr.slice(0, -1).reverse(); arr = arr.concat(down); }
-      if (arr.length) { x.reps = arr.join("-"); save(); render(); }
-      break;
-    }
     /* histórico e definições */
     case "rtype": runType = runType === b.dataset.v ? null : b.dataset.v; msg = ""; render(); break;
     case "rSave": {
@@ -949,13 +949,18 @@ document.addEventListener("input", e => {
     const k = t.dataset.e, num = ["rest", "sets", "secs", "emomReps", "emomMax", "amrapMin"].includes(k);
     if (t.tagName === "TEXTAREA" && t.dataset.e === "reps") { if (/\n/.test(t.value)) t.value = t.value.replace(/\n/g, ""); t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; }
     x[k] = num ? (t.value.trim() === "" ? "" : Math.max(0, parseInt(t.value) || 0)) : t.value; save();
-    if (k === "type") { render(); return; }
+    if (k === "type" && x.type === "emom" && (x.sub === "escada" || x.sub === "piramide")) { x.type = "emoms"; save(); }
+    if (k === "sub" && isEmom(x)) { x.type = x.sub === "fixas" ? "emom" : "emoms"; save(); }
+    if (k === "type" || k === "sub") { render(); return; }
     const sp = t.closest(".ex")?.querySelector(".exh .n");
     if (sp) sp.innerHTML = `<b>${esc(x.name || "Novo exercício")}</b><span>${esc(descr(x))}</span>`;
   }
   else if (t.dataset.g) {
     const x = exById(t.dataset.id); if (!x) return;
-    x.gen = x.gen || {}; x.gen[t.dataset.g] = t.value; save();
+    x.gen = x.gen || {}; x.gen[t.dataset.g] = t.value; x.reps = genReps(x); save();
+    const ta = $(`#f-reps-${x.id}`); if (ta) { ta.value = x.reps; ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px"; }
+    const sp = t.closest(".ex")?.querySelector(".exh .n");
+    if (sp) sp.innerHTML = `<b>${esc(x.name || "Novo exercício")}</b><span>${esc(descr(x))}</span>`;
   }
   else if (t.dataset.c) {
     const k = t.dataset.c;
